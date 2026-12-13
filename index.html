@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Система уравнений</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        background-color: #f4f7f6;
+        color: #333;
+        margin: 0;
+        padding: 20px;
+        display: flex;
+        justify-content: center;
+    }
+    .container {
+        display: flex;
+        gap: 25px;
+        max-width: 1300px;
+        background: white;
+        padding: 25px;
+        border-radius: 15px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .controls { flex: 1; min-width: 360px; max-height: 620px; overflow-y: auto; }
+    .graph-area { flex: 1.3; display: flex; flex-direction: column; align-items: center; }
+    h2 { margin-top: 0; color: #2c3e50; }
+    h3 { color: #2980b9; margin-bottom: 10px; border-bottom: 2px solid #eee; padding-bottom: 5px; }
+    h3.f1 { color: #e74c3c; border-bottom-color: #fadbd8; }
+    h3.f2 { color: #2980b9; border-bottom-color: #d6eaf8; }
+    
+    .func-block {
+        background: #f8f9fa;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+    }
+    .func-block.f1 { border-left: 4px solid #e74c3c; }
+    .func-block.f2 { border-left: 4px solid #2980b9; }
+    
+    .param { margin-bottom: 10px; }
+    .param label { display: block; font-weight: bold; margin-bottom: 3px; font-size: 0.95em; }
+    .param select, .param input[type="number"] {
+        padding: 5px;
+        font-size: 1em;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+    }
+    .param select { width: 100%; margin-bottom: 8px; }
+    .param input[type="number"] { width: 60px; text-align: center; }
+    .param input[type="range"] { width: 60%; vertical-align: middle; }
+    
+    .params-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    
+    .info-box {
+        background: #fef9e7;
+        padding: 12px;
+        border-radius: 8px;
+        border-left: 4px solid #f39c12;
+        margin-bottom: 15px;
+        font-size: 0.95em;
+        line-height: 1.6;
+    }
+    .info-box b { color: #c0392b; }
+    .info-box .solution { font-size: 1.1em; }
+    
+    canvas { border: 1px solid #ddd; border-radius: 8px; background-color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h2>Система уравнений</h2>
+        
+        <div class="func-block f1">
+            <h3 class="f1">🔴 Функция 1 (y₁)</h3>
+            <div class="param">
+                <label>Тип:</label>
+                <select id="type1">
+                    <option value="linear">Линейная: y = kx + b</option>
+                    <option value="quad">Квадратичная: y = ax² + bx + c</option>
+                    <option value="hyper">Гипербола: y = k/x</option>
+                    <option value="abs">Модуль: y = a|x − x₀| + y₀</option>
+                </select>
+            </div>
+            <div id="params1"></div>
+        </div>
+        
+        <div class="func-block f2">
+            <h3 class="f2">🔵 Функция 2 (y₂)</h3>
+            <div class="param">
+                <label>Тип:</label>
+                <select id="type2">
+                    <option value="linear">Линейная: y = kx + b</option>
+                    <option value="quad" selected>Квадратичная: y = ax² + bx + c</option>
+                    <option value="hyper">Гипербола: y = k/x</option>
+                    <option value="abs">Модуль: y = a|x − x₀| + y₀</option>
+                </select>
+            </div>
+            <div id="params2"></div>
+        </div>
+        
+        <div id="solution-panel" class="info-box"></div>
+    </div>
+    
+    <div class="graph-area">
+        <canvas id="graphCanvas" width="620" height="620"></canvas>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width, height = canvas.height;
+    const scale = 35;
+    const originX = width / 2, originY = height / 2;
+
+    const type1Sel = document.getElementById('type1');
+    const type2Sel = document.getElementById('type2');
+    const params1Div = document.getElementById('params1');
+    const params2Div = document.getElementById('params2');
+    const solutionPanel = document.getElementById('solution-panel');
+
+    // Шаблоны параметров для каждого типа
+    const paramTemplates = {
+        linear: [
+            { id: 'k', label: 'k', min: -5, max: 5, step: 0.1, def: 1 },
+            { id: 'b', label: 'b', min: -5, max: 5, step: 0.1, def: 0 }
+        ],
+        quad: [
+            { id: 'a', label: 'a', min: -3, max: 3, step: 0.1, def: 1 },
+            { id: 'b', label: 'b', min: -5, max: 5, step: 0.1, def: 0 },
+            { id: 'c', label: 'c', min: -5, max: 5, step: 0.1, def: 0 }
+        ],
+        hyper: [
+            { id: 'k', label: 'k', min: -5, max: 5, step: 0.1, def: 1 }
+        ],
+        abs: [
+            { id: 'a', label: 'a', min: -5, max: 5, step: 0.1, def: 1 },
+            { id: 'x0', label: 'x₀', min: -5, max: 5, step: 0.1, def: 0 },
+            { id: 'y0', label: 'y₀', min: -5, max: 5, step: 0.1, def: 0 }
+        ]
+    };
+
+    // Хранилище параметров
+    let params1 = {}, params2 = {};
+
+    // Построение интерфейса параметров
+    function buildParams(container, type, storage) {
+        container.innerHTML = '';
+        const template = paramTemplates[type];
+        template.forEach(p => {
+            if (storage[p.id] === undefined) storage[p.id] = p.def;
+            const div = document.createElement('div');
+            div.className = 'param';
+            div.innerHTML = `
+                <label>${p.label}: <span id="${container.id}-${p.id}-val">${storage[p.id]}</span></label>
+                <input type="range" id="${container.id}-${p.id}-slider" min="${p.min}" max="${p.max}" step="${p.step}" value="${storage[p.id]}">
+                <input type="number" id="${container.id}-${p.id}-input" value="${storage[p.id]}" step="${p.step}">
+            `;
+            container.appendChild(div);
+            
+            const slider = div.querySelector('input[type="range"]');
+            const input = div.querySelector('input[type="number"]');
+            const valSpan = div.querySelector('span');
+            
+            slider.addEventListener('input', () => {
+                input.value = slider.value;
+                valSpan.textContent = slider.value;
+                storage[p.id] = parseFloat(slider.value);
+                draw();
+            });
+            input.addEventListener('input', () => {
+                slider.value = input.value;
+                valSpan.textContent = input.value;
+                storage[p.id] = parseFloat(input.value);
+                draw();
+            });
+        });
+    }
+
+    // Функции по типу
+    function makeFunc(type, p) {
+        return function(x) {
+            switch(type) {
+                case 'linear': return p.k * x + p.b;
+                case 'quad': return p.a * x * x + p.b * x + p.c;
+                case 'hyper': return x === 0 ? NaN : p.k / x;
+                case 'abs': return p.a * Math.abs(x - p.x0) + p.y0;
+            }
+        };
+    }
+
+    // Отрисовка одной функции
+    function drawFunction(f, color, isHyper) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        
+        if (isHyper) {
+            // Две ветви отдельно
+            [false, true].forEach(negative => {
+                ctx.beginPath();
+                let started = false;
+                const startPx = negative ? 0 : originX + 1;
+                const endPx = negative ? originX : width;
+                for (let px = startPx; px < endPx; px++) {
+                    let x = (px - originX) / scale;
+                    let y = f(x);
+                    if (isNaN(y) || !isFinite(y)) { started = false; continue; }
+                    let py = originY - y * scale;
+                    if (py > -2000 && py < height + 2000) {
+                        if (!started) { ctx.moveTo(px, py); started = true; }
+                        else ctx.lineTo(px, py);
+                    }
+                }
+                ctx.stroke();
+            });
+        } else {
+            ctx.beginPath();
+            let started = false;
+            for (let px = 0; px <= width; px++) {
+                let x = (px - originX) / scale;
+                let y = f(x);
+                if (isNaN(y) || !isFinite(y)) { started = false; continue; }
+                let py = originY - y * scale;
+                if (py > -2000 && py < height + 2000) {
+                    if (!started) { ctx.moveTo(px, py); started = true; }
+                    else ctx.lineTo(px, py);
+                }
+            }
+            ctx.stroke();
+        }
+    }
+
+    // Численный поиск пересечений
+    function findIntersections(f1, f2) {
+        const intersections = [];
+        const step = 0.02;
+        const xMin = -10, xMax = 10;
+        let prevD = null;
+        let prevX = null;
+        
+        for (let x = xMin; x <= xMax; x += step) {
+            const y1 = f1(x), y2 = f2(x);
+            if (isNaN(y1) || isNaN(y2) || !isFinite(y1) || !isFinite(y2)) {
+                prevD = null; prevX = null;
+                continue;
+            }
+            const d = y1 - y2;
+            
+            if (prevD !== null) {
+                // Смена знака — значит пересечение
+                if (prevD * d < 0) {
+                    // Уточняем бисекцией
+                    let a = prevX, b = x;
+                    for (let i = 0; i < 30; i++) {
+                        const m = (a + b) / 2;
+                        const dm = f1(m) - f2(m);
+                        if (isNaN(dm)) break;
+                        if (dm * (f1(a) - f2(a)) < 0) b = m;
+                        else a = m;
+                    }
+                    const xr = (a + b) / 2;
+                    const yr = f1(xr);
+                    // Проверяем, что это не дубликат
+                    const isDup = intersections.some(p => Math.abs(p.x - xr) < 0.05);
+                    if (!isDup) intersections.push({ x: xr, y: yr });
+                }
+                // Касание (очень маленькое d)
+                else if (Math.abs(d) < 0.005 && Math.abs(prevD) > Math.abs(d)) {
+                    const isDup = intersections.some(p => Math.abs(p.x - x) < 0.05);
+                    if (!isDup) intersections.push({ x: x, y: y1 });
+                }
+            }
+            prevD = d;
+            prevX = x;
+        }
+        return intersections;
+    }
+
+    // Сетка и оси
+    function drawGrid() {
+        ctx.strokeStyle = '#ecf0f1';
+        ctx.lineWidth = 1;
+        for (let x = -10; x <= 10; x++) {
+            let cx = originX + x * scale;
+            ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, height); ctx.stroke();
+        }
+        for (let y = -10; y <= 10; y++) {
+            let cy = originY - y * scale;
+            ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(width, cy); ctx.stroke();
+        }
+    }
+
+    function drawAxes() {
+        ctx.strokeStyle = '#2c3e50';
+        ctx.lineWidth = 2;
+        ctx.font = '12px Arial';
+        ctx.fillStyle = '#2c3e50';
+        ctx.beginPath(); ctx.moveTo(0, originY); ctx.lineTo(width, originY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(originX, height); ctx.lineTo(originX, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(width - 10, originY - 5); ctx.lineTo(width, originY); ctx.lineTo(width - 10, originY + 5); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(originX - 5, 10); ctx.lineTo(originX, 0); ctx.lineTo(originX + 5, 10); ctx.fill();
+        ctx.fillText('X', width - 15, originY - 10);
+        ctx.fillText('Y', originX + 10, 15);
+        for (let i = -8; i <= 8; i++) {
+            if (i !== 0) {
+                let cx = originX + i * scale, cy = originY - i * scale;
+                ctx.fillText(i, cx - 5, originY + 15);
+                ctx.fillText(i, originX + 5, cy + 4);
+            }
+        }
+        ctx.fillText('0', originX + 5, originY + 15);
+    }
+
+    function drawIntersections(points) {
+        points.forEach(p => {
+            const cx = originX + p.x * scale;
+            const cy = originY - p.y * scale;
+            
+            // Пунктирные проекции
+            ctx.strokeStyle = 'rgba(243, 156, 18, 0.5)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy); ctx.lineTo(cx, originY);
+            ctx.moveTo(cx, cy); ctx.lineTo(originX, cy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Яркий кружок с обводкой
+            ctx.fillStyle = '#f39c12';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = '#d35400';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            
+            // Подпись
+            ctx.fillStyle = '#d35400';
+            ctx.font = 'bold 13px Arial';
+            const xStr = Math.abs(p.x) < 0.005 ? '0' : p.x.toFixed(2);
+            const yStr = Math.abs(p.y) < 0.005 ? '0' : p.y.toFixed(2);
+            ctx.fillText(`(${xStr}; ${yStr})`, cx + 10, cy - 10);
+        });
+    }
+
+    function updateSolution(intersections) {
+        const n = intersections.length;
+        let html = '';
+        if (n === 0) {
+            html = `🚫 <b>Решений нет</b> — графики не пересекаются`;
+        } else if (n === 1) {
+            const p = intersections[0];
+            const xStr = Math.abs(p.x) < 0.005 ? '0' : p.x.toFixed(2);
+            const yStr = Math.abs(p.y) < 0.005 ? '0' : p.y.toFixed(2);
+            html = `✨ <b>Одно решение:</b><br><span class="solution">(${xStr}; ${yStr})</span>`;
+        } else if (n === 2) {
+            html = `✨ <b>Два решения:</b><br>`;
+            intersections.forEach(p => {
+                const xStr = Math.abs(p.x) < 0.005 ? '0' : p.x.toFixed(2);
+                const yStr = Math.abs(p.y) < 0.005 ? '0' : p.y.toFixed(2);
+                html += `<span class="solution">(${xStr}; ${yStr})</span><br>`;
+            });
+        } else {
+            html = `✨ <b>Решений: ${n}</b><br>`;
+            intersections.forEach(p => {
+                const xStr = Math.abs(p.x) < 0.005 ? '0' : p.x.toFixed(2);
+                const yStr = Math.abs(p.y) < 0.005 ? '0' : p.y.toFixed(2);
+                html += `<span class="solution">(${xStr}; ${yStr})</span><br>`;
+            });
+        }
+        solutionPanel.innerHTML = html;
+    }
+
+    function draw() {
+        const f1 = makeFunc(type1Sel.value, params1);
+        const f2 = makeFunc(type2Sel.value, params2);
+        
+        ctx.clearRect(0, 0, width, height);
+        drawGrid();
+        drawAxes();
+        drawFunction(f1, '#e74c3c', type1Sel.value === 'hyper');
+        drawFunction(f2, '#2980b9', type2Sel.value === 'hyper');
+        
+        const intersections = findIntersections(f1, f2);
+        drawIntersections(intersections);
+        updateSolution(intersections);
+    }
+
+    // Инициализация
+    type1Sel.addEventListener('change', () => {
+        params1 = {};
+        buildParams(params1Div, type1Sel.value, params1);
+        draw();
+    });
+    type2Sel.addEventListener('change', () => {
+        params2 = {};
+        buildParams(params2Div, type2Sel.value, params2);
+        draw();
+    });
+
+    buildParams(params1Div, type1Sel.value, params1);
+    buildParams(params2Div, type2Sel.value, params2);
+    draw();
+</script>
+
+</body>
+</html>
